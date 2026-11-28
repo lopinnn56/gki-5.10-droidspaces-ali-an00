@@ -20,8 +20,10 @@ make O="$OUT" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1 LD=l
 S=scripts/config
 # 设备实测：CONFIG_KASAN is not set（KASAN 会强制关闭 LTO）
 $S --file "$OUT/.config" -d KASAN -d KASAN_HW_TAGS -d KASAN_GENERIC -d KASAN_INLINE -d KASAN_OUTLINE -d KASAN_VMALLOC -d KASAN_STACK
-$S --file "$OUT/.config" -e LTO_CLANG_FULL -e CFI_CLANG -e CFI_CLANG_SHADOW -e SHADOW_CALL_STACK
-$S --file "$OUT/.config" -d LTO_NONE -d LTO_CLANG_THIN
+# FULL LTO 在 7GB runner 上链接阶段 OOM；改用 ThinLTO（保留 CFI，内存可控）
+# LTO 等级仅影响优化，与 Droidspaces 功能/kABI 结构体布局/符号 CRC 无关
+$S --file "$OUT/.config" -d LTO_CLANG_FULL -d LTO_NONE
+$S --file "$OUT/.config" -e LTO_CLANG_THIN -e CFI_CLANG -e CFI_CLANG_SHADOW -e SHADOW_CALL_STACK
 # 模块签名策略与设备一致（MODULE_SIG_FORCE=y + SHA512）；签名密钥用构建机生成的（HONOR 私钥不可得）
 $S --file "$OUT/.config" -e MODULE_SIG -e MODULE_SIG_ALL -e MODULE_SIG_SHA512 -e MODULE_SIG_FORCE -e MODULE_SCMVERSION
 $S --file "$OUT/.config" -d MODULE_SIG_SHA1 -d MODULE_SIG_SHA224 -d MODULE_SIG_SHA256 -d MODULE_SIG_SHA384
@@ -42,8 +44,8 @@ make O="$OUT" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1 LD=l
 echo "=== 关键配置项 ==="
 grep -E '^CONFIG_(SYSVIPC|POSIX_MQUEUE|IPC_NS|PID_NS|DEVTMPFS|USER_NS|MACVLAN|IP6_NF_NAT|LTO_CLANG_FULL|CFI_CLANG|SHADOW_CALL_STACK|MODULE_SIG_FORCE|CGROUP_PIDS)=' "$OUT/.config" || true
 
-# 4) 构建 Image（-j4，runner 7GB 内存足够 FULL LTO）
-make O="$OUT" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1 LD=ld.lld CC=clang -j4 Image
+# 4) 构建 Image（-j2，ThinLTO 链接内存可控）
+make O="$OUT" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1 LD=ld.lld CC=clang -j2 Image
 
 echo "=== 产物 ==="
 ls -lh "$OUT/arch/arm64/boot/Image" "$OUT/System.map"
