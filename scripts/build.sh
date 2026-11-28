@@ -15,7 +15,7 @@ patch -p1 < "$GITHUB_WORKSPACE/patches/001.GKI-below-6.12-fix_sysvipc_kabi_6_7_8
 patch -p1 < "$GITHUB_WORKSPACE/patches/002.5.10_or_lower_use_android_abi_padding_for_posix_mqueue.patch"
 
 # 2) 配置：以 gki_defconfig 为基底，按设备实测对齐（无 KASAN，FULL LTO + CFI + SCS）
-make O="$OUT" ARCH=arm64 LLVM=1 LLVM_IAS=1 LD=ld.lld CC=clang gki_defconfig
+make O="$OUT" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1 LD=ld.lld CC=clang gki_defconfig
 
 S=scripts/config
 # 设备实测：CONFIG_KASAN is not set（KASAN 会强制关闭 LTO）
@@ -37,13 +37,13 @@ while read -r line; do
   esac
 done < "$GITHUB_WORKSPACE/config/droidspaces.fragment"
 
-make O="$OUT" ARCH=arm64 LLVM=1 LLVM_IAS=1 LD=ld.lld CC=clang olddefconfig
+make O="$OUT" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1 LD=ld.lld CC=clang olddefconfig
 
 echo "=== 关键配置项 ==="
 grep -E '^CONFIG_(SYSVIPC|POSIX_MQUEUE|IPC_NS|PID_NS|DEVTMPFS|USER_NS|MACVLAN|IP6_NF_NAT|LTO_CLANG_FULL|CFI_CLANG|SHADOW_CALL_STACK|MODULE_SIG_FORCE|CGROUP_PIDS)=' "$OUT/.config" || true
 
 # 4) 构建 Image（-j4，runner 7GB 内存足够 FULL LTO）
-make O="$OUT" ARCH=arm64 LLVM=1 LLVM_IAS=1 LD=ld.lld CC=clang -j4 Image
+make O="$OUT" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1 LD=ld.lld CC=clang -j4 Image
 
 echo "=== 产物 ==="
 ls -lh "$OUT/arch/arm64/boot/Image" "$OUT/System.map"

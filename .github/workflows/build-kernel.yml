@@ -21,7 +21,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq \
             build-essential bc bison flex libelf-dev libssl-dev \
-            ccache rsync libncurses-dev xz-utils zstd python3
+            ccache rsync libncurses-dev xz-utils zstd python3 gcc-aarch64-linux-gnu
 
       - name: Install clang 14 + lld 14 (GKI 5.10 compatible)
         run: |
@@ -45,7 +45,10 @@ jobs:
           echo "HEAD=$(git rev-parse HEAD)" | tee $GITHUB_STEP_SUMMARY
 
       - name: Build kernel
-        run: bash scripts/build.sh 2>&1 | tee build.log
+        shell: bash
+        run: |
+          set -o pipefail
+          bash scripts/build.sh 2>&1 | tee build.log
 
       - name: Collect config diff
         run: |
