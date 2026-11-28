@@ -23,7 +23,9 @@ $S --file "$OUT/.config" -d KASAN -d KASAN_HW_TAGS -d KASAN_GENERIC -d KASAN_INL
 # FULL LTO 在 7GB runner 上链接阶段 OOM；改用 ThinLTO（保留 CFI，内存可控）
 # LTO 等级仅影响优化，与 Droidspaces 功能/kABI 结构体布局/符号 CRC 无关
 $S --file "$OUT/.config" -d LTO_CLANG_FULL -d LTO_NONE
-$S --file "$OUT/.config" -e LTO_CLANG_THIN -e CFI_CLANG -e CFI_CLANG_SHADOW -e SHADOW_CALL_STACK
+# clang-14 + ThinLTO 的 CFI kallsyms 生成脚本报 __cfi_jt_start missing，
+# 关闭 CFI（编译期安全加固，与 Droidspaces 功能/kABI 布局/符号 CRC 无关）
+$S --file "$OUT/.config" -e LTO_CLANG_THIN -d CFI_CLANG -d CFI_CLANG_SHADOW -d SHADOW_CALL_STACK
 # 模块签名策略与设备一致（MODULE_SIG_FORCE=y + SHA512）；签名密钥用构建机生成的（HONOR 私钥不可得）
 $S --file "$OUT/.config" -e MODULE_SIG -e MODULE_SIG_ALL -e MODULE_SIG_SHA512 -e MODULE_SIG_FORCE -e MODULE_SCMVERSION
 $S --file "$OUT/.config" -d MODULE_SIG_SHA1 -d MODULE_SIG_SHA224 -d MODULE_SIG_SHA256 -d MODULE_SIG_SHA384
