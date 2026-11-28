@@ -1,0 +1,82 @@
+name: Build GKI 5.10.236 kernel for Droidspaces (ALI-AN00)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+    steps:
+      - name: Checkout build scripts
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq \
+            build-essential bc bison flex libelf-dev libssl-dev \
+            ccache rsync libncurses-dev xz-utils zstd python3
+
+      - name: Install clang 14 + lld 14 (GKI 5.10 compatible)
+        run: |
+          sudo apt-get install -y -qq clang-14 lld-14 llvm-14
+          echo "CC=clang-14" >> $GITHUB_ENV
+          sudo ln -sf /usr/bin/clang-14 /usr/local/bin/clang
+          sudo ln -sf /usr/bin/ld.lld-14 /usr/local/bin/ld.lld
+          sudo ln -sf /usr/bin/llvm-ar-14 /usr/local/bin/llvm-ar
+          sudo ln -sf /usr/bin/llvm-nm-14 /usr/local/bin/llvm-nm
+          sudo ln -sf /usr/bin/llvm-objcopy-14 /usr/local/bin/llvm-objcopy
+          sudo ln -sf /usr/bin/llvm-objdump-14 /usr/local/bin/llvm-objdump
+          sudo ln -sf /usr/bin/llvm-strip-14 /usr/local/bin/llvm-strip
+          clang --version
+
+      - name: Shallow clone AOSP GKI 5.10.236
+        run: |
+          mkdir -p kernel
+          git clone --depth 1 --branch android12-5.10.236_r00 \
+            https://android.googlesource.com/kernel/common kernel/common
+          cd kernel/common
+          echo "HEAD=$(git rev-parse HEAD)" | tee $GITHUB_STEP_SUMMARY
+
+      - name: Build kernel
+        run: bash scripts/build.sh 2>&1 | tee build.log
+
+      - name: Collect config diff
+        run: |
+          echo "=== requested vs final ===" > config-diff.txt
+          grep -E '^CONFIG_(SYSVIPC|POSIX_MQUEUE|IPC_NS|PID_NS|DEVTMPFS|USER_NS|MACVLAN|IP6_NF_NAT|IP6_NF_TARGET_MASQUERADE|IP_SET|TMPFS_POSIX_ACL|CGROUP_PIDS|CFS_BANDWIDTH)=' out/.config >> config-diff.txt || true
+
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gki-5.10.236-droidspaces
+          path: |
+            out/arch/arm64/boot/Image
+            out/System.map
+            out/.config
+            out/Image.sha256
+            config-diff.txt
+            build.log
+            patches/*.patch
+            config/droidspaces.fragment
+          if-no-files-found: warn
+          retention-days: 90
+
+      - name: Summarize
+        if: always()
+        run: |
+          echo "## Build result" >> $GITHUB_STEP_SUMMARY
+          if [ -s out/arch/arm64/boot/Image ]; then
+            echo "Image: $(stat -c %s out/arch/arm64/boot/Image) bytes" >> $GITHUB_STEP_SUMMARY
+            echo "SHA256: $(sha256sum out/arch/arm64/boot/Image | cut -d' ' -f1)" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "Image not produced. See build.log." >> $GITHUB_STEP_SUMMARY
+          fi
+          tail -30 build.log >> $GITHUB_STEP_SUMMARY
